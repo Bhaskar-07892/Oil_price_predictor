@@ -10,7 +10,7 @@ from src.exception import CustomException
 from src.utils import logging
 
 
-def download_financial_data (ticker='CL=F' ,  start=None, end=None) :
+def download_financial_data (ticker='CL=F' , start=None, end=None) :
 
     if end is None :
         end = datetime.today().date()
@@ -19,7 +19,6 @@ def download_financial_data (ticker='CL=F' ,  start=None, end=None) :
         start = end - timedelta (days=365*12)
 
     try :
-
         df_oil_finance = yf.download(tickers=ticker , start=start , end=end)
         df_oil_finance = pd.DataFrame(df_oil_finance)
 
@@ -28,22 +27,11 @@ def download_financial_data (ticker='CL=F' ,  start=None, end=None) :
         df_oil_finance.reset_index(inplace=True)
         df_oil_finance.rename(columns={'index':'Date'}, inplace=True)
 
-        # save data into csv file
-
-        raw_data_folder = "data/raw"
-        os.makedirs(raw_data_folder, exist_ok=True) 
-        # CSV file path
-        commodity_csv_path = os.path.join(raw_data_folder, "commodity_prices.csv")
-
-        df_oil_finance.to_csv(commodity_csv_path, index=False)
-
-        logging.info(f"Data saved successfully at {commodity_csv_path}")
         return df_oil_finance
 
     except Exception as e:
         logging.error(f"Error downloading or saving data for ticker {ticker}: {e}")
         raise CustomException(e , sys)
-
 
 # --------------------------------------------------------------------------------------
 
@@ -64,16 +52,12 @@ def usdx_csv (ticker = 'DX-Y.NYB' , start = None , end = None):
         df_usdx.reset_index(inplace = True)
         df_usdx.rename(columns={'index':'Date'}, inplace=True)
 
-        # save data into csv
-
         raw_data_folder = 'data/raw' 
-        os.makedirs(raw_data_folder , exist_ok=True)
-
         usdx_path = os.path.join(raw_data_folder , 'usdx.csv')
 
-        df_usdx.to_csv(usdx_path, index=False)
-
-        logging.info(f"Data saved successfully at {usdx_path}")
+        
+        
+        logging.info(f"Data saved successfully at {usdx_path} (via save_data)")
         return df_usdx
 
     except Exception as e:
@@ -111,12 +95,6 @@ def fetch_eia_inventory(api_key):
         
         df_weekly = df.dropna().reset_index()
 
-        # Save CSV
-        os.makedirs('data/raw', exist_ok=True)
-        inventory_csv_path = os.path.join('data/raw', 'eia_inventory.csv')
-        df_weekly.to_csv(inventory_csv_path, index=False)
-
-        logging.info(f"EIA Inventory data (weekly) saved at {inventory_csv_path}")
         return df_weekly
 
     except requests.exceptions.HTTPError as http_err:
@@ -131,24 +109,65 @@ def fetch_eia_inventory(api_key):
 
 
 
+#---------------------------------------------------------------------------------------
+
+
+def save_data(df: pd.DataFrame, file_path: str, index: bool = False):
+    
+    try:
+        directory = os.path.dirname(file_path)
+        
+        if directory and not os.path.exists(directory):
+            os.makedirs(directory, exist_ok=True)
+            logging.info(f"Created directory: {directory}")
+            print(f"Created directory: {directory}")
+
+        df.to_csv(file_path, index=index)
+        
+        logging.info(f"Data saved successfully at {file_path}")
+        print(f"Data saved successfully at {file_path}")
+
+    except Exception as e:
+        logging.error(f"Error saving data to {file_path}: {e}")
+        raise CustomException(e, sys)
+        
+
+
 # -------------------------------------------------------------------------------------
 
 
 if __name__ == "__main__":
+    RAW_FOLDER = "data/raw"
+
+    # Crude Oil Data 
     df1 = download_financial_data()
+    commodity_path = os.path.join(RAW_FOLDER, "commodity_prices.csv")
     if df1 is not None:
-        print(df1.head())
+        save_data(df1, commodity_path, index=False)
+        print(f"Crude Oil data saved to {commodity_path}")
 
+    # USDX Data 
     df2 = usdx_csv()
+    usdx_path = os.path.join(RAW_FOLDER, 'usdx.csv')
     if df2 is not None:
-        print(df2.head())
+        save_data(df2, usdx_path, index=False)
+        print(f"USDX data saved to {usdx_path}")
 
-    API_KEY = "HOQo6YQ2UNAFV9FZmUCkwXHSjpC5Yd4oACNZpz2W"  
+    # EIA Inventory Data 
+    API_KEY = "HOQo6YQ2UNAFV9FZmUCkwXHSjpC5Yd4oACNZpz2W" 
+    
+    inventory_path = os.path.join(RAW_FOLDER, 'eia_inventory.csv')
+    
     try:
-        df3 = fetch_eia_inventory(API_KEY)
-        print(df3.head())
-    except Exception as e:
-        print(e)
+        logging.info("Starting EIA Inventory data download...")
+        
+        df3 = fetch_eia_inventory(API_KEY) 
 
+        if df3 is not None:
+            save_data(df3, inventory_path, index=False)
+            print(f"EIA Inventory data successfully saved to {inventory_path}")
+        
+    except Exception as e:
+        print(f"EIA Error: {e}")
 
 #  python -m src.data_loader  
