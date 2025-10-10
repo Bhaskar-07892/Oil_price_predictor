@@ -2,94 +2,140 @@ import pandas as pd
 import os
 import sys
 
-from src.exception import CustomException
+from src.exception import CustomException # Assuming these are defined in your project
 from src.utils import logging
 
+RAW_FOLDER = "data/raw"
 
+# Data Cleaning Functions
 
-# Data Cleaning and Loading 
-
-RAW_FOLDER = "data/raw" 
-
-# Fix and clean oil csv 
-try:
-    oil_csv_path = os.path.join(RAW_FOLDER, "commodity_prices.csv")
-    df_oil = pd.read_csv(oil_csv_path, parse_dates=['Date'], index_col='Date')
-    df_oil.index.name = None
-    if isinstance(df_oil.index, pd.MultiIndex):
-        df_oil = df_oil.reset_index(drop=False).set_index('Date')
-        df_oil.index.name = None
-    df_oil = df_oil[['Close']]
-    df_oil.rename(columns={'Close': 'Crude_Oil_Close'}, inplace=True)
-    df_oil.index.name = 'Date'
-except FileNotFoundError as e:
-    logging.error(f"Oil file not found: {e}")
+def load_and_clean_data(raw_folder: str, csv_filename: str, columns_map: dict, is_inventory: bool = False) -> pd.DataFrame:
     
-
-
-# Fix and clean USDX csv 
-try:
-    usdx_path = os.path.join(RAW_FOLDER, "usdx.csv")
-    df_usdx = pd.read_csv(usdx_path, parse_dates=['Date'], index_col='Date')
-    df_usdx.index.name = None 
-    if isinstance(df_usdx.index, pd.MultiIndex):
-        df_usdx = df_usdx.reset_index(drop=False).set_index('Date')
-        df_usdx.index.name = None
-    df_usdx = df_usdx[['Close']]
-    df_usdx.rename(columns={'Close': 'usdx_Close'}, inplace=True)
-    df_usdx.index.name = 'Date'
-except FileNotFoundError as e:
-    logging.error(f"USDX file not found: {e}")
+    data_path = os.path.join(raw_folder, csv_filename)
+    df = None
     
+    try:
+        df = pd.read_csv(data_path, parse_dates=['Date'], index_col='Date')
+        df.index.name = None
+        
+        # Handle MultiIndex if necessary
+        if isinstance(df.index, pd.MultiIndex):
+            df = df.reset_index(drop=False).set_index('Date')
+            df.index.name = None
 
-# Fix and clean Inventory csv 
-try:
-    inventory_path = os.path.join(RAW_FOLDER, "eia_inventory.csv")
-    df_inventory_original = pd.read_csv(inventory_path, parse_dates=['Date'], index_col='Date')
-    df_inventory_original.index.name = None 
-    if isinstance(df_inventory_original.index, pd.MultiIndex):
-        df_inventory_original = df_inventory_original.reset_index(drop=False).set_index('Date')
-        df_inventory_original.index.name = None
-    df_inventory_original = df_inventory_original[['EIA_Inventory', 'Inventory_Change']] 
-    df_inventory_original.index.name = 'Date' 
-except FileNotFoundError as e:
-    logging.error(f"Inventory file not found: {e}")
+        if is_inventory:
+            # For inventory, select columns directly
+            df = df[list(columns_map.keys())]
+        else:
+            # For Oil/USDX, select and rename the single column
+            original_col = list(columns_map.keys())[0]
+            new_col = list(columns_map.values())[0]
+            df = df[[original_col]].rename(columns={original_col: new_col})
+            
+        df.index.name = 'Date'
+        logging.info(f"Loaded and cleaned {csv_filename}")
+        return df
+
+    except FileNotFoundError as e:
+        logging.error(f"File not found for {csv_filename}: {e}")
+        raise FileNotFoundError(f"File not found: {data_path}")
+    except Exception as e:
+        logging.error(f"An unexpected error occurred during cleaning {csv_filename}: {e}")
+        raise e
 
 
-# Data Merging and Imputation 
+# Merging and Imputation Function
 
-new_df = df_oil.join(df_usdx, how='inner')
-df_final = new_df.join(df_inventory_original, how='left')
+def merge_and_impute(df_oil: pd.DataFrame, df_usdx: pd.DataFrame, df_inventory_original: pd.DataFrame) -> pd.DataFrame:
+    """
+    Merges all DataFrames, applies ffill, creates the EIA update flag, and handles initial NaNs.
+    """
+    logging.info("Starting data merging and imputation.")
+    
+    # Merge Crude Oil and USDX
+    df_merged = df_oil.join(df_usdx, how='inner')
 
-# Filling null value
-df_final['EIA_Inventory'].fillna(method='ffill', inplace=True)
-df_final['Inventory_Change'].fillna(method='ffill', inplace=True) 
+    # Merge EIA Inventory 
+    df_final = df_merged.join(df_inventory_original, how='left')
 
-# Create a flag for real or ffill value
-df_final['EIA_Updated'] = df_inventory_original['Inventory_Change'].notna().astype(int)
-df_final['EIA_Updated'].fillna(method='ffill', inplace=True)
+    # FFILL Imputation for Inventory 
+    df_final['EIA_Inventory'].fillna(method='ffill', inplace=True)
+    df_final['Inventory_Change'].fillna(method='ffill', inplace=True) 
 
-df_final.dropna(inplace=True) 
+    # EIA Update Flag (Crucial for handling stale ffilled data)
+    df_final['EIA_Updated'] = df_inventory_original['Inventory_Change'].notna().astype(int)
+    df_final['EIA_Updated'].fillna(method='ffill', inplace=True)
+    
+    df_final.dropna(inplace=True) 
+
+    logging.info(f"Merging and imputation complete. Shape: {df_final.shape}")
+    return df_final
 
 
-# Feature Engineering 
+# Feature Engineering Function
 
-# Target Variable: Next day's price (t+1)
-df_final['Target'] = df_final['Crude_Oil_Close'].shift(-1)
-logging.info("Target Variable 'Target' created.")
+def create_features(df_final: pd.DataFrame) -> pd.DataFrame:
+    
+    logging.info("Starting feature engineering.")
+    
+    # Target Variable: Next day's price (t+1)
+    df_final['Target'] = df_final['Crude_Oil_Close'].shift(-1)
+    
+    # Lagged Features: Model Memory 
+    lags = [1, 7, 30] 
+    for lag in lags:
+        df_final[f'Crude_Lag_{lag}'] = df_final['Crude_Oil_Close'].shift(lag)
+        df_final[f'USDX_Lag_{lag}'] = df_final['usdx_Close'].shift(lag)
+    
+    # Rolling Mean Features 
+    df_final['Crude_MA_7'] = df_final['Crude_Oil_Close'].rolling(window=7).mean()
+    df_final['Crude_MA_30'] = df_final['Crude_Oil_Close'].rolling(window=30).mean()
 
-# Lagged Features: Model Memory (1, 7, 30 days)
-lags = [1, 7, 30] 
-for lag in lags:
-    df_final[f'Crude_Lag_{lag}'] = df_final['Crude_Oil_Close'].shift(lag)
-    df_final[f'USDX_Lag_{lag}'] = df_final['usdx_Close'].shift(lag)
-logging.info("Lagged Features created.")
+    df_final.dropna(inplace=True) 
 
-# 3. Rolling Mean Features
-df_final['Crude_MA_7'] = df_final['Crude_Oil_Close'].rolling(window=7).mean()
-df_final['Crude_MA_30'] = df_final['Crude_Oil_Close'].rolling(window=30).mean()
-logging.info("Rolling Mean Features created.")
+    logging.info(f"Feature engineering complete. Final Shape: {df_final.shape}")
+    return df_final
 
-df_final.dropna(inplace=True) 
 
-print(df_final.head(3))
+
+def get_final_features(raw_folder: str = RAW_FOLDER) -> pd.DataFrame:
+    
+    try:
+        logging.info("Starting the complete feature pipeline.")
+        
+        df_oil = load_and_clean_data(
+            raw_folder, "commodity_prices.csv", {'Close': 'Crude_Oil_Close'}
+        )
+        df_usdx = load_and_clean_data(
+            raw_folder, "usdx.csv", {'Close': 'usdx_Close'}
+        )
+        df_inventory_original = load_and_clean_data(
+            raw_folder, "eia_inventory.csv", 
+            {'EIA_Inventory': 'EIA_Inventory', 'Inventory_Change': 'Inventory_Change'}, 
+            is_inventory=True
+        )
+        
+        # Merge and Impute Data
+        df_final_merged = merge_and_impute(df_oil, df_usdx, df_inventory_original)
+        
+        df_features = create_features(df_final_merged)
+        
+        logging.info("Feature pipeline successfully completed.")
+        return df_features
+
+    except Exception as e:
+        logging.error(f"Error in feature pipeline: {e}")
+        raise CustomException(e, sys)
+        
+
+if __name__ == "__main__":
+    
+    try:
+    
+        final_df = get_final_features()
+
+        print(final_df.head(3))
+
+    except (FileNotFoundError, CustomException) as e:
+        print(f"\n Pipeline Failed. Error: {e}")
+        
