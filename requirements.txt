@@ -5,4 +5,9 @@ matplotlib
 seaborn
 scikit-learn
 xgboost
+fastapi
+uvicorn 
+pydantic 
+python-multipart
+
 # -e . 

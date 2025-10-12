@@ -2,7 +2,7 @@ import pandas as pd
 import os
 import sys
 
-from src.exception import CustomException # Assuming these are defined in your project
+from src.exception import CustomException 
 from src.utils import logging
 
 RAW_FOLDER = "data/raw"
@@ -135,6 +135,7 @@ if __name__ == "__main__":
         final_df = get_final_features()
 
         print(final_df.head(3))
+        final_df.to_csv('df_final_for_api.csv', index=False)
 
     except (FileNotFoundError, CustomException) as e:
         print(f"\n Pipeline Failed. Error: {e}")

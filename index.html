@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crude Oil Price Predictor</title>
+    <style>
+        /* Basic CSS for a clean look */
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            margin: 0; 
+            padding: 20px;
+            background: linear-gradient(to right, #ece9e6, #ffffff);
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+        }
+        .container { 
+            max-width: 700px; 
+            width: 100%;
+            margin: 30px auto; 
+            background: #fff; 
+            padding: 30px; 
+            border-radius: 12px; 
+            box-shadow: 0 8px 16px rgba(0,0,0,0.15); 
+            box-sizing: border-box;
+        }
+        h1 { 
+            color: #2c3e50; 
+            text-align: center; 
+            margin-bottom: 30px; 
+            font-size: 2.2em; 
+            font-weight: 600;
+        }
+        .historical-info { 
+            background-color: #e6f7ff; 
+            color: #0056b3; 
+            padding: 10px; 
+            border-radius: 4px; 
+            margin-bottom: 20px; 
+            text-align: center; 
+            border: 1px solid #b3e0ff;
+        }
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr; /* Two columns */
+            gap: 15px 30px;
+        }
+        .form-group {
+            margin-bottom: 10px;
+        }
+        label { 
+            display: block; 
+            margin-bottom: 5px; 
+            font-weight: bold; 
+            color: #555;
+            font-size: 0.95em;
+        }
+        input:not([type="submit"]) { 
+            width: 100%; 
+            padding: 10px; 
+            border: 1px solid #dcdcdc; 
+            border-radius: 6px; 
+            box-sizing: border-box; 
+            font-size: 1em;
+            transition: border-color 0.3s ease;
+        }
+        #predictBtn { 
+            background-color: #007bff; 
+            color: white; 
+            padding: 12px 20px; 
+            border: none; 
+            border-radius: 6px; 
+            cursor: pointer; 
+            margin-top: 30px; 
+            width: 100%; 
+            font-size: 1.1em; 
+            font-weight: 600;
+            transition: background-color 0.3s ease, transform 0.2s ease;
+        }
+        #predictBtn:hover { 
+            background-color: #0056b3; 
+        }
+        #result { 
+            margin-top: 30px; 
+            padding: 15px; 
+            border: 2px solid #28a745; 
+            border-radius: 8px; 
+            text-align: center; 
+            font-size: 1.3em; 
+            background-color: #e6ffed; 
+            color: #155724; 
+            display: none; 
+            font-weight: 500;
+        }
+        #result.error {
+            border-color: #dc3545;
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Crude Oil Price Prediction</h1>
+        
+        <div class="historical-info">
+            <p><strong>Option 1 (Auto-Fill):</strong> Select a **Historical Date** (e.g., 2025-10-08) to automatically fill the 13 input features from the CSV.</p>
+            <p><strong>Option 2 (Manual):</strong> Fill the 13 features manually below.</p>
+        </div>
+        
+        <form id="predictionForm">
+            <div class="form-group" style="grid-column: 1 / span 2;">
+                <label for="targetDate">1. Reference Date for Auto-Fill:</label>
+                <input type="date" id="targetDate">
+            </div>
+
+            <h2 style="grid-column: 1 / span 2; border-bottom: 1px solid #ddd; padding-bottom: 10px; margin-top: 15px;">2. 13 Input Features</h2>
+
+            <div class="form-grid">
+                <div class="form-group"><label for="Crude_Oil_Close">Crude Oil Close:</label><input type="number" id="Crude_Oil_Close" value="80.50" step="0.01" required></div>
+                <div class="form-group"><label for="usdx_Close">USDX Close:</label><input type="number" id="usdx_Close" value="98.75" step="0.01" required></div>
+                <div class="form-group"><label for="EIA_Inventory">EIA Inventory:</label><input type="number" id="EIA_Inventory" value="455.2" step="0.1" required></div>
+                <div class="form-group"><label for="Inventory_Change">Inventory Change:</label><input type="number" id="Inventory_Change" value="-3.1" step="0.1" required></div>
+                <div class="form-group"><label for="EIA_Updated">EIA Updated (1 or 0):</label><input type="number" id="EIA_Updated" value="1.0" step="0.1" required></div>
+                <div class="form-group"><label for="Crude_Lag_1">Crude Lag 1 (Prev Day Crude Price):</label><input type="number" id="Crude_Lag_1" value="80.20" step="0.01" required></div>
+                <div class="form-group"><label for="USDX_Lag_1">USDX Lag 1 (Prev Day USDX):</label><input type="number" id="USDX_Lag_1" value="98.50" step="0.01" required></div>
+                <div class="form-group"><label for="Crude_Lag_7">Crude Lag 7 (7 Days Ago Crude Price):</label><input type="number" id="Crude_Lag_7" value="79.80" step="0.01" required></div>
+                <div class="form-group"><label for="USDX_Lag_7">USDX Lag 7 (7 Days Ago USDX):</label><input type="number" id="USDX_Lag_7" value="99.00" step="0.01" required></div>
+                <div class="form-group"><label for="Crude_Lag_30">Crude Lag 30 (30 Days Ago Crude Price):</label><input type="number" id="Crude_Lag_30" value="75.50" step="0.01" required></div>
+                <div class="form-group"><label for="USDX_Lag_30">USDX Lag 30 (30 Days Ago USDX):</label><input type="number" id="USDX_Lag_30" value="97.00" step="0.01" required></div>
+                <div class="form-group"><label for="Crude_MA_7">Crude MA 7 (7-Day Moving Avg Crude):</label><input type="number" id="Crude_MA_7" value="80.15" step="0.01" required></div>
+                <div class="form-group"><label for="Crude_MA_30">Crude MA 30 (30-Day Moving Avg Crude):</label><input type="number" id="Crude_MA_30" value="77.50" step="0.01" required></div>
+            </div>
+
+            <button type="submit" id="predictBtn">3. Predict Price</button>
+        </form>
+
+        <div id="result"></div>
+    </div>
+
+    <script>
+        const featureIds = [
+            'Crude_Oil_Close', 'usdx_Close', 'EIA_Inventory', 'Inventory_Change', 'EIA_Updated', 
+            'Crude_Lag_1', 'USDX_Lag_1', 'Crude_Lag_7', 'USDX_Lag_7', 
+            'Crude_Lag_30', 'USDX_Lag_30', 'Crude_MA_7', 'Crude_MA_30'
+        ];
+
+        // ----------------------------------------------------------------------
+        // 1. AUTO-FILL LOGIC
+        
+        document.getElementById('targetDate').addEventListener('change', async function() {
+            const selectedDate = this.value;
+            if (!selectedDate) return;
+
+            const resultDiv = document.getElementById('result');
+            resultDiv.style.display = 'none';
+
+            try {
+                // Calls the FastAPI GET /features/{date_str} endpoint
+                const response = await fetch(`http://127.0.0.1:8000/features/${selectedDate}`);
+                const data = await response.json();
+
+                if (response.ok) {
+                    featureIds.forEach(id => {
+                        if (data.hasOwnProperty(id)) {
+                            // Assign value, fixed to 2 decimal places for cleaner display
+                            document.getElementById(id).value = data[id].toFixed(2); 
+                        }
+                    });
+                    console.log(`Inputs auto-filled successfully for ${selectedDate}.`);
+                } else {
+                    alert(`Error: ${data.detail || 'Could not fetch data for this date. Check if the date is in df_final_for_api.csv.'}`);
+                }
+            } catch (error) {
+                alert("Network Error: Could not connect to the feature API. Make sure the API server is running.");
+            }
+        });
+
+        // ----------------------------------------------------------------------
+        // 2. PREDICTION LOGIC
+
+
+        document.getElementById('predictionForm').addEventListener('submit', async function(event) {
+            event.preventDefault(); 
+            
+            // Collect all 13 feature data from the form
+            const features = featureIds.reduce((acc, id) => {
+                acc[id] = parseFloat(document.getElementById(id).value);
+                return acc;
+            }, {});
+            
+            const resultDiv = document.getElementById('result');
+            resultDiv.style.display = 'block';
+            resultDiv.innerHTML = "Predicting...";
+            resultDiv.classList.remove('error');
+            
+            try {
+                // Send POST request to FastAPI API
+                const response = await fetch('http://127.0.0.1:8000/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(features),
+                });
+                
+                const data = await response.json();
+
+                if (response.ok) {
+                    resultDiv.innerHTML = `Predicted Price: <strong>$${data.predicted_price}</strong> (Model: ${data.model_used})`;
+                    resultDiv.style.borderColor = '#28a745';
+                    resultDiv.style.backgroundColor = '#e6ffed';
+                    resultDiv.style.color = '#155724';
+                } else {
+                    // Handle API errors
+                    resultDiv.innerHTML = `Error: ${data.detail || 'An unknown error occurred on the server.'}`;
+                    resultDiv.classList.add('error');
+                }
+                
+            } catch (error) {
+                // Handle network errors
+                resultDiv.innerHTML = `Network Error: ${error.message}. Make sure the FastAPI server is running.`;
+                resultDiv.classList.add('error');
+            }
+        });
+    </script>
+</body>
+</html>
