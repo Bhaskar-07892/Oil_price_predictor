@@ -21,7 +21,7 @@ try:
     scaler = pickle.load(open('scaler.pkl', 'rb'))
     print("LOG: Scaler loaded successfully.") 
     
-    df_features = pd.read_parquet('df_final_for_api.parquet') 
+    df_features = pd.read_csv('df_final_for_api.csv') 
     print("LOG: DataFrame loaded successfully.") 
     
     EXPECTED_FEATURES = df_features.columns.tolist()
