@@ -137,7 +137,6 @@
             <h2 style="grid-column: 1 / span 2; border-bottom: 1px solid #ddd; padding-bottom: 10px; margin-top: 15px;">2. 13 Input Features</h2>
 
             <div class="form-grid">
-                <!-- IMPORTANT: The IDs here MUST match the keys in the data dictionary sent to the API -->
                 <div class="form-group"><label for="Crude_Oil_Close">Crude Oil Close:</label><input type="number" id="Crude_Oil_Close" value="80.50" step="0.01" required></div>
                 <div class="form-group"><label for="usdx_Close">USDX Close:</label><input type="number" id="usdx_Close" value="98.75" step="0.01" required></div>
                 <div class="form-group"><label for="EIA_Inventory">EIA Inventory:</label><input type="number" id="EIA_Inventory" value="455.2" step="0.1" required></div>
@@ -169,85 +168,72 @@
             'Crude_Lag_30', 'USDX_Lag_30', 'Crude_MA_7', 'Crude_MA_30'
         ];
         
-        // --- FIX 1: Removed hardcoded URL. Using relative paths is the standard for same-host deployment. ---
-        // We assume the FastAPI endpoints are /predict and /features/{date}
-        const PREDICT_URL = '/predict'; // Correct relative path for FastAPI POST endpoint
-        const FEATURES_URL_PREFIX = '/features'; // Assuming the feature endpoint is /features/{date}
+        // Use relative paths
+        const PREDICT_URL = '/predict'; 
+        const FEATURES_URL_PREFIX = '/features'; 
 
         const predictBtn = document.getElementById('predictBtn');
         const loadingIndicator = document.getElementById('loadingIndicator');
         const resultDiv = document.getElementById('result');
         const predictionForm = document.getElementById('predictionForm');
 
-
-        // Function to set UI state during loading
         function setLoading(isLoading) {
             predictBtn.disabled = isLoading;
             loadingIndicator.style.display = isLoading ? 'block' : 'none';
-            // Update button text
             predictBtn.childNodes[0].nodeValue = isLoading ? 'Predicting...' : '3. Predict Price';
         }
         
-        // --- 1. AUTO-FILL LOGIC (Updated to use relative path) ---
+        // --- 1. AUTO-FILL LOGIC ---
         
         document.getElementById('targetDate').addEventListener('change', async function() {
             const selectedDate = this.value;
             if (!selectedDate) return;
 
-            resultDiv.style.display = 'none';
-
-            // Show a temporary loading state for feature fetch (optional, but good UX)
-            resultDiv.innerHTML = "Fetching historical data...";
             resultDiv.style.display = 'block';
+            resultDiv.innerHTML = "Fetching historical data...";
             resultDiv.classList.remove('error');
 
             try {
-                // FIX 2: Use relative path and correct assumed endpoint structure
                 const response = await fetch(`${FEATURES_URL_PREFIX}/${selectedDate}`);
                 const data = await response.json();
 
                 if (response.ok) {
                     featureIds.forEach(id => {
-                        if (data.hasOwnProperty(id)) {
-                            // Assign value, fixed to 2 decimal places for cleaner display
-                            document.getElementById(id).value = data[id].toFixed(4); // Increased precision for ML features
+                        if (data.hasOwnProperty(id) && isFinite(data[id])) {
+                            document.getElementById(id).value = data[id].toFixed(4);
+                        } else {
+                            console.warn(`Feature data for ${id} is missing or invalid: ${data[id]}`);
                         }
                     });
-                    resultDiv.style.display = 'none'; // Hide info box on success
+                    resultDiv.style.display = 'none';
                     console.log(`Inputs auto-filled successfully for ${selectedDate}.`);
                 } else {
-                    // FIX 3: Replaced alert() with in-page message box (alerts are blocked in many environments)
-                    resultDiv.innerHTML = `ERROR: ${data.detail || 'Could not fetch data for this date. Check server logs.'}`;
+                    resultDiv.innerHTML = `ERROR: ${data.detail || 'Could not fetch data for this date. Check if the date is in your CSV file.'}`;
                     resultDiv.classList.add('error');
                 }
             } catch (error) {
-                // FIX 3: Replaced alert() with in-page message box
-                resultDiv.innerHTML = `NETWORK ERROR: Could not connect to the feature API. The server might be asleep or the endpoint ${FEATURES_URL_PREFIX}/${selectedDate} does not exist.`;
+                resultDiv.innerHTML = `NETWORK ERROR: Could not connect to the feature API. The server might be asleep or the endpoint is incorrect.`;
                 resultDiv.classList.add('error');
             }
         });
 
         // ----------------------------------------------------------------------
-        // --- 2. PREDICTION LOGIC (Updated to use relative path and better error handling) ---
+        // --- 2. PREDICTION LOGIC (FIXED NaN ISSUE) ---
 
         predictionForm.addEventListener('submit', async function(event) {
             event.preventDefault(); 
             
-            // Collect all 13 feature data from the form
             const features = featureIds.reduce((acc, id) => {
-                // Ensure values are parsed as floats
                 acc[id] = parseFloat(document.getElementById(id).value);
                 return acc;
             }, {});
             
-            setLoading(true); // Start loading state
+            setLoading(true); 
             resultDiv.style.display = 'block';
             resultDiv.innerHTML = "Predicting...";
             resultDiv.classList.remove('error');
-            resultDiv.style.borderColor = '#28a745'; // Reset styling
 
             try {
-                // FIX 2: Use relative path /predict
                 const response = await fetch(PREDICT_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -257,26 +243,47 @@
                 const data = await response.json();
 
                 if (response.ok) {
-                    const price = parseFloat(data.predicted_price).toFixed(2);
-                    // The original code expected 'model_used', but app.py only returns 'predicted_price'.
-                    // We adapt the message to only show the price.
-                    resultDiv.innerHTML = `Predicted Price: <strong>$${price}</strong>`;
-                    resultDiv.classList.remove('error');
-                    resultDiv.style.borderColor = '#28a745';
-                    resultDiv.style.backgroundColor = '#e6ffed';
-                    resultDiv.style.color = '#155724';
+                    // --- FIX FOR $NaN: Check if the key exists and if the value is a finite number ---
+                    if (data.predicted_price !== undefined && isFinite(data.predicted_price)) {
+                        const price = parseFloat(data.predicted_price).toFixed(2);
+                        resultDiv.innerHTML = `Predicted Price: <strong>$${price}</strong>`;
+                        resultDiv.classList.remove('error');
+                        // Apply success styling
+                        resultDiv.style.borderColor = '#28a745';
+                        resultDiv.style.backgroundColor = '#e6ffed';
+                        resultDiv.style.color = '#155724';
+
+                    } else {
+                        // If API returns an error message or the predicted_price key is missing/invalid
+                        let errorMessage = "Prediction failed: The API response did not contain a valid price.";
+                        
+                        // Check for specific error message from the API
+                        if (data.detail) {
+                            errorMessage = `Server Error: ${data.detail}`;
+                        } else if (data.message) {
+                            errorMessage = `Server Error: ${data.message}`;
+                        } else if (data.predicted_price === undefined) {
+                            errorMessage = "API Response Error: Key 'predicted_price' is missing in server response.";
+                        } else {
+                            errorMessage = `API Response Error: Value for 'predicted_price' is invalid (${data.predicted_price}).`;
+                        }
+
+                        resultDiv.innerHTML = errorMessage;
+                        resultDiv.classList.add('error');
+                    }
+                    
                 } else {
-                    // Handle API errors (e.g., validation errors)
-                    resultDiv.innerHTML = `ERROR: ${data.detail || data.message || 'An unknown server error occurred.'}`;
+                    // Handle non-200 status codes (e.g., 422 validation error)
+                    resultDiv.innerHTML = `ERROR (${response.status}): ${data.detail || 'An unknown server error occurred.'}`;
                     resultDiv.classList.add('error');
                 }
                 
             } catch (error) {
                 // Handle network errors (Failed to fetch)
-                resultDiv.innerHTML = `NETWORK ERROR: Failed to connect to API. Server URL check: <span style="font-family: monospace;">${window.location.origin}${PREDICT_URL}</span>.`;
+                resultDiv.innerHTML = `NETWORK ERROR: Failed to connect to API. Is the server running? (${window.location.origin}${PREDICT_URL})`;
                 resultDiv.classList.add('error');
             } finally {
-                setLoading(false); // Stop loading state
+                setLoading(false); 
             }
         });
     </script>
