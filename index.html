@@ -148,7 +148,10 @@
             'Crude_Lag_30', 'USDX_Lag_30', 'Crude_MA_7', 'Crude_MA_30'
         ];
 
+        
+        const API_BASE_URL = 'https://oil-price-predictor-qsy6.onrender.com/'; 
         // ----------------------------------------------------------------------
+
         // 1. AUTO-FILL LOGIC
         
         document.getElementById('targetDate').addEventListener('change', async function() {
@@ -160,7 +163,7 @@
 
             try {
                 // Calls the FastAPI GET /features/{date_str} endpoint
-                const response = await fetch(`http://127.0.0.1:8000/features/${selectedDate}`);
+                const response = await fetch(`${API_BASE_URL}/api/features/${selectedDate}`);
                 const data = await response.json();
 
                 if (response.ok) {
@@ -175,13 +178,12 @@
                     alert(`Error: ${data.detail || 'Could not fetch data for this date. Check if the date is in df_final_for_api.csv.'}`);
                 }
             } catch (error) {
-                alert("Network Error: Could not connect to the feature API. Make sure the API server is running.");
+                alert("Network Error: Could not connect to the feature API. Make sure the API server is running and the URL is correct.");
             }
         });
 
         // ----------------------------------------------------------------------
         // 2. PREDICTION LOGIC
-
 
         document.getElementById('predictionForm').addEventListener('submit', async function(event) {
             event.preventDefault(); 
@@ -199,7 +201,7 @@
             
             try {
                 // Send POST request to FastAPI API
-                const response = await fetch('http://127.0.0.1:8000/predict', {
+                const response = await fetch(`${API_BASE_URL}/api/predict`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(features),
@@ -220,7 +222,7 @@
                 
             } catch (error) {
                 // Handle network errors
-                resultDiv.innerHTML = `Network Error: ${error.message}. Make sure the FastAPI server is running.`;
+                resultDiv.innerHTML = `Network Error: ${error.message}. Make sure the FastAPI server is running and the URL is correct.`;
                 resultDiv.classList.add('error');
             }
         });
