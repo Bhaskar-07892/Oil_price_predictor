@@ -9,5 +9,7 @@ fastapi
 uvicorn 
 pydantic 
 python-multipart
+pyarrow
+pickle-mixin
 
 # -e . 
