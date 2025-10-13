@@ -21,7 +21,7 @@ list_of_files = [
     "data/events/geopolitics.csv",
     "notebooks/01_exploration_and_features.ipynb",
     "app.py", 
-    "index.html" ,
+
     "Readme.md",
     "requirements.txt", 
     "setup.py" ,

@@ -1,88 +1,84 @@
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
-from fastapi.middleware.cors import CORSMiddleware
-from prediction_pipeline import predict_oil_price, get_historical_features 
+import pickle
+import pandas as pd
+from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse
+from pathlib import Path
 import numpy as np
-import logging
 
-# Create FastAPI app instance
-app = FastAPI(
-    title="Crude Oil Price Predictor API",
-    description="API for prediction and historical feature lookup.",
-    version="1.0.0"
-)
+# --- FastAPI App Initialization ---
+app = FastAPI(title="Oil Price Predictor API")
 
-# CORS Middleware (all origins are allowed )
-origins = ["*"]
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=origins,             
-    allow_credentials=True,            
-    allow_methods=["*"],               
-    allow_headers=["*"],               
-)
 
-# Data Model (Pydantic)
-class OilFeatures(BaseModel):
-    Crude_Oil_Close: float
-    usdx_Close: float
-    EIA_Inventory: float
-    Inventory_Change: float
-    EIA_Updated: float
-    Crude_Lag_1: float
-    USDX_Lag_1: float
-    Crude_Lag_7: float
-    USDX_Lag_7: float
-    Crude_Lag_30: float
-    USDX_Lag_30: float
-    Crude_MA_7: float
-    Crude_MA_30: float
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
-# --------------------------------------------------------------------------------
-# GET Endpoints 
 
-@app.get("/features/{date_str}")
-def get_features_by_date(date_str: str):
+try:
+    print("LOG: Attempting to load model and data files...")
     
-    logging.info(f"Attempting to fetch historical data for date: {date_str}")
-    
-    features = get_historical_features(date_str)
-    
-    if features is None:
-        logging.warning(f"No data found for date: {date_str}")
-        raise HTTPException(status_code=404, detail=f"No historical data found for date {date_str}.")
-    
-    logging.info(f"Successfully fetched features for {date_str}")
-    return OilFeatures(**features) # Pydantic validation and return
 
-# --------------------------------------------------------------------------------
-# Home and Prediction Endpoints
+    model = pickle.load(open('best_xgboost_model.pkl', 'rb'))
+    print("LOG: Model loaded successfully.") 
+    
 
-@app.get("/")
-def home():
-    """Simple health check endpoint."""
-    return {"message": "Crude Oil Price Predictor API is running."}
+    scaler = pickle.load(open('scaler.pkl', 'rb'))
+    print("LOG: Scaler loaded successfully.") 
+    
+
+    df_features = pd.read_parquet('df_final_for_api.parquet') 
+    print("LOG: DataFrame loaded successfully.") 
+    
+    EXPECTED_FEATURES = df_features.columns.tolist()
+
+    print("LOG: Application setup complete. Server should be ready now.")
+
+except FileNotFoundError as e:
+    print(f"FATAL ERROR: A required file was not found: {e}")
+    raise 
+except Exception as e:
+
+    print(f"FATAL ERROR DURING STARTUP: {e}")
+    raise
+
+# --- API ENDPOINTS ---
+
+@app.get("/", response_class=HTMLResponse)
+async def read_root():
+
+    html_file = Path("static/index.html")
+    if html_file.is_file():
+
+        return html_file.read_text()
+    else:
+
+        return "<h1>404: Webpage Not Found</h1><p>The index.html file is missing from the static folder. Please ensure the path is correct.</p>"
+
 
 @app.post("/predict")
-def predict(features: OilFeatures):
-    """Accepts 13 features and returns the predicted crude oil price."""
-    
+async def predict_oil_price(request: Request):
+
     try:
-        input_data = features.model_dump()
-        predicted_price = predict_oil_price(input_data)
-        
-        if np.isnan(predicted_price):
-            raise ValueError("Prediction function returned an error (NaN). Check logs.")
-        
-        logging.info(f"Prediction successful. Price: {predicted_price:.2f}")
 
-        return {
-            "predicted_price": round(predicted_price, 2),
-            "model_used": "Linear Regressor"
-        }
-    
+        data = await request.json()
+        
+
+        input_data = pd.DataFrame([data])
+        
+
+        input_data = input_data.reindex(columns=EXPECTED_FEATURES, fill_value=0)
+        
+
+        scaled_data = scaler.transform(input_data)
+        
+        prediction = model.predict(scaled_data)
+        
+        return {"predicted_price": float(prediction[0])}
+
     except Exception as e:
-        logging.error(f"Prediction API Error: {e}")
-        raise HTTPException(status_code=500, detail=f"Prediction failed due to server error: {e}")
+        print(f"Prediction Error: {e}")
+        return {"error": str(e), "message": "Prediction failed due to internal error. Check input format."}
 
-# Uvicorn run command: uvicorn app:app --reload --port 8000
+@app.get("/health")
+def health_check():
+
+    return {"status": "ok"}
