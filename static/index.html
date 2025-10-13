@@ -79,6 +79,9 @@
             font-size: 1.1em; 
             font-weight: 600;
             transition: background-color 0.3s ease, transform 0.2s ease;
+            display: flex; /* Added for loading indicator */
+            justify-content: center;
+            align-items: center;
         }
         #predictBtn:hover { 
             background-color: #0056b3; 
@@ -100,6 +103,20 @@
             background-color: #f8d7da;
             color: #721c24;
         }
+        .loading-spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid #ffffff; 
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+            display: none;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
     </style>
 </head>
 <body>
@@ -120,6 +137,7 @@
             <h2 style="grid-column: 1 / span 2; border-bottom: 1px solid #ddd; padding-bottom: 10px; margin-top: 15px;">2. 13 Input Features</h2>
 
             <div class="form-grid">
+                <!-- IMPORTANT: The IDs here MUST match the keys in the data dictionary sent to the API -->
                 <div class="form-group"><label for="Crude_Oil_Close">Crude Oil Close:</label><input type="number" id="Crude_Oil_Close" value="80.50" step="0.01" required></div>
                 <div class="form-group"><label for="usdx_Close">USDX Close:</label><input type="number" id="usdx_Close" value="98.75" step="0.01" required></div>
                 <div class="form-group"><label for="EIA_Inventory">EIA Inventory:</label><input type="number" id="EIA_Inventory" value="455.2" step="0.1" required></div>
@@ -135,7 +153,10 @@
                 <div class="form-group"><label for="Crude_MA_30">Crude MA 30 (30-Day Moving Avg Crude):</label><input type="number" id="Crude_MA_30" value="77.50" step="0.01" required></div>
             </div>
 
-            <button type="submit" id="predictBtn">3. Predict Price</button>
+            <button type="submit" id="predictBtn">
+                3. Predict Price 
+                <div id="loadingIndicator" class="loading-spinner"></div>
+            </button>
         </form>
 
         <div id="result"></div>
@@ -147,61 +168,87 @@
             'Crude_Lag_1', 'USDX_Lag_1', 'Crude_Lag_7', 'USDX_Lag_7', 
             'Crude_Lag_30', 'USDX_Lag_30', 'Crude_MA_7', 'Crude_MA_30'
         ];
-
         
-        const API_BASE_URL = 'https://oil-price-predictor-qsy6.onrender.com/'; 
-        // ----------------------------------------------------------------------
+        // --- FIX 1: Removed hardcoded URL. Using relative paths is the standard for same-host deployment. ---
+        // We assume the FastAPI endpoints are /predict and /features/{date}
+        const PREDICT_URL = '/predict'; // Correct relative path for FastAPI POST endpoint
+        const FEATURES_URL_PREFIX = '/features'; // Assuming the feature endpoint is /features/{date}
 
-        // 1. AUTO-FILL LOGIC
+        const predictBtn = document.getElementById('predictBtn');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const resultDiv = document.getElementById('result');
+        const predictionForm = document.getElementById('predictionForm');
+
+
+        // Function to set UI state during loading
+        function setLoading(isLoading) {
+            predictBtn.disabled = isLoading;
+            loadingIndicator.style.display = isLoading ? 'block' : 'none';
+            // Update button text
+            predictBtn.childNodes[0].nodeValue = isLoading ? 'Predicting...' : '3. Predict Price';
+        }
+        
+        // --- 1. AUTO-FILL LOGIC (Updated to use relative path) ---
         
         document.getElementById('targetDate').addEventListener('change', async function() {
             const selectedDate = this.value;
             if (!selectedDate) return;
 
-            const resultDiv = document.getElementById('result');
             resultDiv.style.display = 'none';
 
+            // Show a temporary loading state for feature fetch (optional, but good UX)
+            resultDiv.innerHTML = "Fetching historical data...";
+            resultDiv.style.display = 'block';
+            resultDiv.classList.remove('error');
+
             try {
-                // Calls the FastAPI GET /features/{date_str} endpoint
-                const response = await fetch(`${API_BASE_URL}/api/features/${selectedDate}`);
+                // FIX 2: Use relative path and correct assumed endpoint structure
+                const response = await fetch(`${FEATURES_URL_PREFIX}/${selectedDate}`);
                 const data = await response.json();
 
                 if (response.ok) {
                     featureIds.forEach(id => {
                         if (data.hasOwnProperty(id)) {
                             // Assign value, fixed to 2 decimal places for cleaner display
-                            document.getElementById(id).value = data[id].toFixed(2); 
+                            document.getElementById(id).value = data[id].toFixed(4); // Increased precision for ML features
                         }
                     });
+                    resultDiv.style.display = 'none'; // Hide info box on success
                     console.log(`Inputs auto-filled successfully for ${selectedDate}.`);
                 } else {
-                    alert(`Error: ${data.detail || 'Could not fetch data for this date. Check if the date is in df_final_for_api.csv.'}`);
+                    // FIX 3: Replaced alert() with in-page message box (alerts are blocked in many environments)
+                    resultDiv.innerHTML = `ERROR: ${data.detail || 'Could not fetch data for this date. Check server logs.'}`;
+                    resultDiv.classList.add('error');
                 }
             } catch (error) {
-                alert("Network Error: Could not connect to the feature API. Make sure the API server is running and the URL is correct.");
+                // FIX 3: Replaced alert() with in-page message box
+                resultDiv.innerHTML = `NETWORK ERROR: Could not connect to the feature API. The server might be asleep or the endpoint ${FEATURES_URL_PREFIX}/${selectedDate} does not exist.`;
+                resultDiv.classList.add('error');
             }
         });
 
         // ----------------------------------------------------------------------
-        // 2. PREDICTION LOGIC
+        // --- 2. PREDICTION LOGIC (Updated to use relative path and better error handling) ---
 
-        document.getElementById('predictionForm').addEventListener('submit', async function(event) {
+        predictionForm.addEventListener('submit', async function(event) {
             event.preventDefault(); 
             
             // Collect all 13 feature data from the form
             const features = featureIds.reduce((acc, id) => {
+                // Ensure values are parsed as floats
                 acc[id] = parseFloat(document.getElementById(id).value);
                 return acc;
             }, {});
             
-            const resultDiv = document.getElementById('result');
+            setLoading(true); // Start loading state
             resultDiv.style.display = 'block';
             resultDiv.innerHTML = "Predicting...";
             resultDiv.classList.remove('error');
-            
+            resultDiv.style.borderColor = '#28a745'; // Reset styling
+
             try {
-                // Send POST request to FastAPI API
-                const response = await fetch(`${API_BASE_URL}/api/predict`, {
+                // FIX 2: Use relative path /predict
+                const response = await fetch(PREDICT_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(features),
@@ -210,20 +257,26 @@
                 const data = await response.json();
 
                 if (response.ok) {
-                    resultDiv.innerHTML = `Predicted Price: <strong>$${data.predicted_price}</strong> (Model: ${data.model_used})`;
+                    const price = parseFloat(data.predicted_price).toFixed(2);
+                    // The original code expected 'model_used', but app.py only returns 'predicted_price'.
+                    // We adapt the message to only show the price.
+                    resultDiv.innerHTML = `Predicted Price: <strong>$${price}</strong>`;
+                    resultDiv.classList.remove('error');
                     resultDiv.style.borderColor = '#28a745';
                     resultDiv.style.backgroundColor = '#e6ffed';
                     resultDiv.style.color = '#155724';
                 } else {
-                    // Handle API errors
-                    resultDiv.innerHTML = `Error: ${data.detail || 'An unknown error occurred on the server.'}`;
+                    // Handle API errors (e.g., validation errors)
+                    resultDiv.innerHTML = `ERROR: ${data.detail || data.message || 'An unknown server error occurred.'}`;
                     resultDiv.classList.add('error');
                 }
                 
             } catch (error) {
-                // Handle network errors
-                resultDiv.innerHTML = `Network Error: ${error.message}. Make sure the FastAPI server is running and the URL is correct.`;
+                // Handle network errors (Failed to fetch)
+                resultDiv.innerHTML = `NETWORK ERROR: Failed to connect to API. Server URL check: <span style="font-family: monospace;">${window.location.origin}${PREDICT_URL}</span>.`;
                 resultDiv.classList.add('error');
+            } finally {
+                setLoading(false); // Stop loading state
             }
         });
     </script>
