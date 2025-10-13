@@ -16,19 +16,22 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # --- 2. Model and Scaler Loading ---
 
-# Initialize model and scaler variables
+MODEL_PATH = 'model.pkl' # <-- PATH ADJUSTMENT HERE
+SCALER_PATH = 'scaler.pkl' # <-- PATH ADJUSTMENT HERE
+
 model = None
 scaler = None
 
 try:
-    # CRITICAL: Attempt to load the real model and scaler files from the same directory
-    with open('model.pkl', 'rb') as f:
+    # Attempt to load the model using the adjusted path
+    with open(MODEL_PATH, 'rb') as f:
         model = pickle.load(f)
-    print("INFO: Successfully loaded model.pkl")
+    print(f"INFO: Successfully loaded model from {MODEL_PATH}")
     
-    with open('scaler.pkl', 'rb') as f:
+    # Attempt to load the scaler using the adjusted path
+    with open(SCALER_PATH, 'rb') as f:
         scaler = pickle.load(f)
-    print("INFO: Successfully loaded scaler.pkl")
+    print(f"INFO: Successfully loaded scaler from {SCALER_PATH}")
         
 except FileNotFoundError:
     # This block executes if you forget to include the .pkl files in your Git push
