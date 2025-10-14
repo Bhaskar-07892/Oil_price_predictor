@@ -3,6 +3,8 @@ import numpy as np
 import pickle
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
+# NEW: Import HTMLResponse to correctly serve the frontend file
+from fastapi.responses import HTMLResponse 
 from pydantic import BaseModel
 import os
 import random
@@ -14,16 +16,25 @@ app = FastAPI(title="Crude Oil Price Predictor API")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # Helper to serve the main HTML file
-@app.get("/")
+# We are now changing the response type to HTMLResponse
+@app.get("/", response_class=HTMLResponse)
 async def serve_frontend():
-    """Serves the main HTML file."""
+    """Serves the main HTML file using HTMLResponse."""
     try:
         # Assumes index.html is inside the 'static' folder
-        with open(os.path.join("static", "index.html"), "r") as f:
-            return f.read()
+        # FIX: Ensure we use the correct OS path join method
+        file_path = os.path.join("static", "index.html")
+        with open(file_path, "r") as f:
+            html_content = f.read()
+            # The HTMLResponse class tells the browser to render the content as HTML
+            return HTMLResponse(content=html_content, status_code=200)
     except FileNotFoundError:
         # Handle case where index.html is missing
         raise HTTPException(status_code=404, detail="index.html not found in static folder.")
+    except Exception as e:
+        # Handle general reading error
+        print(f"Error reading HTML file: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error reading frontend file.")
 
 # --- 2. Model and Scaler Loading ---
 
@@ -50,6 +61,7 @@ def load_pkl_file(paths):
     return None
 
 # Attempt to load the model and scaler
+# NOTE: This happens immediately when the server starts
 model = load_pkl_file(MODEL_PATHS)
 scaler = load_pkl_file(SCALER_PATHS)
 
@@ -58,55 +70,68 @@ if model and scaler:
     print("INFO: Model and Scaler loaded successfully. Prediction is active.")
 else:
     # Fallback/Dummy logic if loading failed
-    print("FATAL ERROR: model or scaler not found in any specified path. Prediction will use dummy data.")
+    print("FATAL ERROR: Model or scaler not found in any specified path. Prediction will use dummy data.")
 
-# --- 3. Pydantic Model for Input Validation ---
+# --- 3. Pydantic Model for Input Validation (Must match HTML) ---
 class OilFeatures(BaseModel):
     # This must strictly match the 13 features used in training
-        Crude_Oil_Close : float
-        usdx_Close:float
-        EIA_Inventory:float
-        Inventory_Change: float
-        EIA_Updated: float
-        Crude_Lag_1: float
-        USDX_Lag_1: float 
-        Crude_Lag_7: float
-        USDX_Lag_7:float
-        Crude_Lag_30: float
-        USDX_Lag_30: float
-        Crude_MA_7:float
-        Crude_MA_30:float
+    Crude_Oil_Close : float
+    usdx_Close:float
+    EIA_Inventory:float
+    Inventory_Change: float
+    EIA_Updated: float
+    Crude_Lag_1: float
+    USDX_Lag_1: float 
+    Crude_Lag_7: float
+    USDX_Lag_7:float
+    Crude_Lag_30: float
+    USDX_Lag_30: float
+    Crude_MA_7:float
+    Crude_MA_30:float
     
-    # Note: 'Target' is explicitly omitted here
 # --- 4. Prediction Endpoint ---
 @app.post("/predict")
 def predict_price(features: OilFeatures):
     """Accepts 13 features and returns the predicted crude oil price."""
     
     # 1. Convert features Pydantic model to a dictionary, then to a DataFrame
-    input_data = features.dict()
+    # Use model_dump for Pydantic v2 compatibility
+    input_data = features.model_dump() if hasattr(features, 'model_dump') else features.dict()
     input_df = pd.DataFrame([input_data])
     
     # Ensure all columns are floats
     input_df = input_df.astype(float)
     
-    # 2. Check for missing columns (Should only happen if Pydantic model is wrong)
+    # 2. Check for data integrity
     if input_df.empty or len(input_df.columns) != 13:
         raise HTTPException(
             status_code=400,
             detail="Input data format error: Expected exactly 13 features."
         )
+    
+    # NEW SAFETY FEATURE: Ensure the column order matches the Pydantic model structure
+    try:
+        # Dynamically get the key order from the Pydantic model
+        feature_order = list(OilFeatures.model_fields.keys()) if hasattr(OilFeatures, 'model_fields') else list(input_df.columns)
+        input_df = input_df[feature_order]
+    except KeyError as e:
+        raise HTTPException(status_code=500, detail=f"Feature key mismatch during re-indexing: {e}")
+
 
     # 3. Handle model loading failure gracefully
     if not model_loaded:
-        # Dummy result if model failed to load
-        base_price = input_df['Previous_Day_Price'].iloc[0] * (1 + (random.random() - 0.5) * 0.02)
-        print("Prediction Pipeline Error: Model features list is empty. Model loading may have failed silently.")
+        # FINAL FIX: Using the correct feature name 'Crude_Lag_1' for fallback
+        if 'Crude_Lag_1' not in input_df.columns:
+            raise HTTPException(status_code=500, detail="Cannot run dummy prediction: 'Crude_Lag_1' feature is missing.")
+            
+        base_price = input_df['Crude_Lag_1'].iloc[0] * (1 + (random.random() - 0.5) * 0.02)
+        print("WARNING: Model not loaded. Returning a dummy price based on Crude_Lag_1.")
         return {"predicted_price": round(base_price, 2)}
 
     # 4. Scaling the data
     try:
-        scaled_data = scaler.transform(input_df)
+        # Scaling requires the data as a numpy array, maintaining the correct column order
+        scaled_data = scaler.transform(input_df.values) 
     except Exception as e:
         print(f"Scaling Error: {e}")
         raise HTTPException(
@@ -118,10 +143,7 @@ def predict_price(features: OilFeatures):
     try:
         prediction_scaled = model.predict(scaled_data)
         
-        # NOTE: Model prediction is typically done on scaled data. If your model output is scaled,
-        # you need to inverse transform the output. Assuming the model output is the price itself
-        # for simplicity here. If you used inverse_transform, add it here.
-        
+        # Currently assuming the model predicts the unscaled price directly:
         predicted_value = prediction_scaled[0]
         
     except Exception as e:
@@ -135,11 +157,10 @@ def predict_price(features: OilFeatures):
     return {"predicted_price": round(float(predicted_value), 2)}
 
 # --- 5. Features Endpoint (for Autopopulation) ---
-# Assuming you have a CSV or some data source for historical values
+# NOTE: This endpoint returns mock data as we do not have your CSV file.
 @app.get("/features/{date_str}")
 def get_historical_features(date_str: str):
     """Returns mock historical feature values for the given date (YYYY-MM-DD)."""
-    # NOTE: Since we don't have your actual historical data, we return mocked, but realistic, data.
     
     # Use a fixed seed based on the date to ensure consistent results for the same date
     random.seed(hash(date_str) % 10000)
@@ -163,7 +184,7 @@ def get_historical_features(date_str: str):
     
     # Add random fluctuation (up to 1-2%) for realism
     mock_features = {
-        key: round(val * (1 + (random.random() - 0.5) * 0.02), 4) 
+        key: round(val * (1 + (random.random() - 0.5) * 0.02), 4) # Use 4 decimal places for precision
         for key, val in base_values.items()
     }
     
