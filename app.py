@@ -146,28 +146,28 @@ def get_historical_features(date_str: str):
     
     # Base values (approximate real-world ranges)
     base_values = {
-        'Crude_Oil_Close': 450.0,
-        'usdx_Close': 3.5,
-        'EIA_Inventory': 5.0,
-        'Inventory_Change': 500.0,
-        'EIA_Updated': 15000.0,
-        'Crude_Lag_1': 102.0,
-        'USDX_Lag_1': 13.0,
-        'Crude_Lag_7': 30.0,
-        'USDX_Lag_7': 0.5,
-        'Crude_Lag_30': 105.0,
-        'USDX_Lag_30': 180.0,
-        'Crude_MA_7': 0.1,
-        'Crude_MA_30': 80.0
+        'Crude_Oil_Close': 80.5,
+        'usdx_Close': 98.7,
+        'EIA_Inventory': 455.2,
+        'Inventory_Change': -3.1,
+        'EIA_Updated': 1.0,
+        'Crude_Lag_1': 80.2,
+        'USDX_Lag_1': 98.5,
+        'Crude_Lag_7': 79.8,
+        'USDX_Lag_7': 99.0,
+        'Crude_Lag_30': 75.5,
+        'USDX_Lag_30': 97.0,
+        'Crude_MA_7': 80.15,
+        'Crude_MA_30': 77.50
     }
     
     # Add random fluctuation (up to 1-2%) for realism
     mock_features = {
-        key: round(val * (1 + (random.random() - 0.5) * 0.02), 2)
+        key: round(val * (1 + (random.random() - 0.5) * 0.02), 4) 
         for key, val in base_values.items()
     }
     
-    # Ensure Previous_Day_Price is set consistently for testing
-    mock_features['Previous_Day_Price'] = round(80.0 + (hash(date_str) % 100) / 10, 2)
-    
+    # Ensure EIA_Updated is either 0 or 1, as it's a binary feature
+    mock_features['EIA_Updated'] = 1.0 if (hash(date_str) % 2) == 0 else 0.0
+
     return mock_features
