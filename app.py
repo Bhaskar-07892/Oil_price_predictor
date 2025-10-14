@@ -16,7 +16,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # --- 2. Model and Scaler Loading ---
 
-MODEL_PATH = 'best_oil_predictorl.pkl' # <-- PATH ADJUSTMENT HERE
+MODEL_PATH = 'best_oil_predictor.pkl' # <-- PATH ADJUSTMENT HERE
 SCALER_PATH = 'scaler.pkl' # <-- PATH ADJUSTMENT HERE
 
 model = None
