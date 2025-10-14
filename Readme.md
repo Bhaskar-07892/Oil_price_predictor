@@ -8,6 +8,13 @@ The application’s core function is to allow a user to select a date, retrieve 
 
 ---
 
+🔗 Live Application
+You can view and interact with the deployed application at the following link:
+
+**Live URL:** [Oil Price Predictor](https://oil-price-predictor-ew8t.onrender.com/)
+
+---
+
 ## 🛠️ Key Tools and Technologies Used
 
 The project utilizes a modern Python-based stack, emphasizing performance and reliability:
