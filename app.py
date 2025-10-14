@@ -63,21 +63,21 @@ else:
 # --- 3. Pydantic Model for Input Validation ---
 class OilFeatures(BaseModel):
     # This must strictly match the 13 features used in training
-    Oil_Inventory: float
-    Inflation: float
-    Interest_Rate: float
-    Employment: float
-    Stock_Market_Index: float
-    Global_Demand: float
-    US_Production: float
-    OPEC_Supply: float
-    Geopolitical_Tensions: float
-    USD_Index: float
-    Tech_Index: float
-    Weather_Impact: float
-    Previous_Day_Price: float
+        Crude_Oil_Close : float
+        usdx_Close:float
+        EIA_Inventory:float
+        Inventory_Change: float
+        EIA_Updated: float
+        Crude_Lag_1: float
+        USDX_Lag_1: float 
+        Crude_Lag_7: float
+        USDX_Lag_7:float
+        Crude_Lag_30: float
+        USDX_Lag_30: float
+        Crude_MA_7:float
+        Crude_MA_30:float
+    
     # Note: 'Target' is explicitly omitted here
-
 # --- 4. Prediction Endpoint ---
 @app.post("/predict")
 def predict_price(features: OilFeatures):
@@ -146,19 +146,19 @@ def get_historical_features(date_str: str):
     
     # Base values (approximate real-world ranges)
     base_values = {
-        'Oil_Inventory': 450.0,
-        'Inflation': 3.5,
-        'Interest_Rate': 5.0,
-        'Employment': 500.0,
-        'Stock_Market_Index': 15000.0,
-        'Global_Demand': 102.0,
-        'US_Production': 13.0,
-        'OPEC_Supply': 30.0,
-        'Geopolitical_Tensions': 0.5,
-        'USD_Index': 105.0,
-        'Tech_Index': 180.0,
-        'Weather_Impact': 0.1,
-        'Previous_Day_Price': 80.0
+        'Crude_Oil_Close': 450.0,
+        'usdx_Close': 3.5,
+        'EIA_Inventory': 5.0,
+        'Inventory_Change': 500.0,
+        'EIA_Updated': 15000.0,
+        'Crude_Lag_1': 102.0,
+        'USDX_Lag_1': 13.0,
+        'Crude_Lag_7': 30.0,
+        'USDX_Lag_7': 0.5,
+        'Crude_Lag_30': 105.0,
+        'USDX_Lag_30': 180.0,
+        'Crude_MA_7': 0.1,
+        'Crude_MA_30': 80.0
     }
     
     # Add random fluctuation (up to 1-2%) for realism
